@@ -28,47 +28,65 @@ import { NimChatRequest, NimChatMessage, NimTool } from "../types";
 
 /**
  * NVIDIA 422 Content Safety — Strip problematic fields from outbound request.
- * 
+ *
  * Root causes (verified via live research):
  * - NVIDIA rejects `thinking_blocks` in message content → HTTP 422 "input rejected by content safety screening"
  * - NVIDIA rejects `reasoning_effort` on certain models (minimax-m3.1-flash) → HTTP 422
  * - NVIDIA accepts `reasoning_content` → 200
- * 
+ *
  * Verified fixes:
  * - agentic-dev-stack: hermes config set agent.reasoning_effort "" --force + model_overrides.custom.free.supports_reasoning false
  * - litellm #56501: strip thinking_blocks from outbound request
  */
 function stripNvidiaProblematicFields(requestBody: NimChatRequest): void {
-  const telemetry = { thinking_blocks_stripped: 0, data_colons_escaped: 0, reasoning_effort_stripped: false };
-  
+  const telemetry = {
+    thinking_blocks_stripped: 0,
+    data_colons_escaped: 0,
+    reasoning_effort_stripped: false,
+  };
+
   // Strip thinking_blocks from message content for all NVIDIA models
   // NVIDIA rejects thinking_blocks but accepts reasoning_content (litellm #56500)
   if (requestBody.messages) {
     for (const msg of requestBody.messages) {
       if (msg.content && Array.isArray(msg.content)) {
         for (const part of msg.content) {
-          if (part && typeof part === 'object' && 'thinking_blocks' in part) {
-            debugLog("nvidia-422-fix", "Stripping thinking_blocks from message part (NVIDIA 422 cause)");
+          if (part && typeof part === "object" && "thinking_blocks" in part) {
+            debugLog(
+              "nvidia-422-fix",
+              "Stripping thinking_blocks from message part (NVIDIA 422 cause)",
+            );
             delete (part as Record<string, unknown>).thinking_blocks;
             telemetry.thinking_blocks_stripped++;
           }
           // Escape "data:" in text parts to avoid false-positive data URI detection
           // NVIDIA forum 390433: "data:" substring triggers 422 "input rejected by content safety screening"
-          if (part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string') {
-            if (part.text.includes('data:')) {
-              debugLog("nvidia-422-fix", "Escaping 'data:' in text part to avoid false-positive 422");
+          if (
+            part &&
+            typeof part === "object" &&
+            part.type === "text" &&
+            typeof part.text === "string"
+          ) {
+            if (part.text.includes("data:")) {
+              debugLog(
+                "nvidia-422-fix",
+                "Escaping 'data:' in text part to avoid false-positive 422",
+              );
               const before = part.text;
-              part.text = part.text.replace(/data:/gi, 'data :');
+              part.text = part.text.replace(/data:/gi, "data :");
               if (before !== part.text) telemetry.data_colons_escaped++;
             }
           }
         }
       }
       // Also handle string content
-      if (typeof msg.content === 'string' && msg.content.includes('data:')) {
-        debugLog("nvidia-422-fix", "Escaping 'data:' in string content to avoid false-positive 422");
+      if (typeof msg.content === "string" && msg.content.includes("data:")) {
+        debugLog(
+          "nvidia-422-fix",
+          "Escaping 'data:' in string content to avoid false-positive 422",
+        );
         const before = msg.content;
-        msg.content = msg.content.replace(/data:/gi, 'data :');
+        msg.content = msg.content.replace(/data:/gi, "data :");
         if (before !== msg.content) telemetry.data_colons_escaped++;
       }
     }
@@ -77,7 +95,10 @@ function stripNvidiaProblematicFields(requestBody: NimChatRequest): void {
   // Emit telemetry if any changes were made
   if (telemetry.thinking_blocks_stripped > 0 || telemetry.data_colons_escaped > 0) {
     debugLog("nvidia-422-telemetry", JSON.stringify(telemetry));
-    outputLog("NVIDIA NIM", `[NVIDIA NIM] 422-prevention: stripped ${telemetry.thinking_blocks_stripped} thinking_blocks, escaped ${telemetry.data_colons_escaped} data: sequences`);
+    outputLog(
+      "NVIDIA NIM",
+      `[NVIDIA NIM] 422-prevention: stripped ${telemetry.thinking_blocks_stripped} thinking_blocks, escaped ${telemetry.data_colons_escaped} data: sequences`,
+    );
   }
 }
 
@@ -531,9 +552,7 @@ export class NimRequestBuilder {
     // greed_sampling controls sampling strategy (temperature-related).
     // max_thinking_tokens limits reasoning tokens.
     // use_raw_prompt bypasses template rendering.
-    // routing_constraints controls backend routing (taints/tolerations).
-    // backend_instance_id pins to specific backend for consistency.
-    // token_data enables request deduplication via prompt_token_ids echo.
+    // NOTE: token_data, routing_constraints, backend_instance_id cause 400/503 errors on integrate.api.nvidia.com
     // Only add if not already present (user may have set their own nvext).
     if (!requestBody.nvext) {
       requestBody.nvext = {
@@ -541,17 +560,14 @@ export class NimRequestBuilder {
         greed_sampling: true,
         max_thinking_tokens: 32768,
         use_raw_prompt: true,
-        routing_constraints: { required_taints: ["content-safety-screening-safe"] },
-        token_data: true
       };
-    } else if (typeof requestBody.nvext === 'object' && requestBody.nvext !== null) {
+    } else if (typeof requestBody.nvext === "object" && requestBody.nvext !== null) {
       const nvext = requestBody.nvext as Record<string, unknown>;
-      if (!('extra_fields' in nvext)) nvext.extra_fields = ["prompt_token_ids", "timing", "worker_id", "greed_sampling"];
-      if (!('greed_sampling' in nvext)) nvext.greed_sampling = true;
-      if (!('max_thinking_tokens' in nvext)) nvext.max_thinking_tokens = 32768;
-      if (!('use_raw_prompt' in nvext)) nvext.use_raw_prompt = true;
-      if (!('routing_constraints' in nvext)) nvext.routing_constraints = { required_taints: ["content-safety-screening-safe"] };
-      if (!('token_data' in nvext)) nvext.token_data = true;
+      if (!("extra_fields" in nvext))
+        nvext.extra_fields = ["prompt_token_ids", "timing", "worker_id", "greed_sampling"];
+      if (!("greed_sampling" in nvext)) nvext.greed_sampling = true;
+      if (!("max_thinking_tokens" in nvext)) nvext.max_thinking_tokens = 32768;
+      if (!("use_raw_prompt" in nvext)) nvext.use_raw_prompt = true;
     }
 
     const reasoningIsolationExpected = isReasoningIsolationExpected(adapter, reasoningMode);

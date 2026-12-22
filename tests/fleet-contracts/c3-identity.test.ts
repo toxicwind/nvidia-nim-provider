@@ -48,17 +48,17 @@ describe("stream identity enforcement", () => {
   });
 
   it("fails loud when a stream chunk reports a different model", async () => {
-    global.fetch = jest.fn().mockResolvedValue(
-      makeStreamResponse([
-        `data: {"model":"z-ai/glm-5.3-flash","choices":[{"delta":{"content":"hi"}}]}\n\n`,
-        "data: [DONE]\n\n",
-      ]),
-    ) as unknown as typeof fetch;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        makeStreamResponse([
+          `data: {"model":"z-ai/glm-5.3-flash","choices":[{"delta":{"content":"hi"}}]}\n\n`,
+          "data: [DONE]\n\n",
+        ]),
+      ) as unknown as typeof fetch;
 
     const assertion = expect(
-      collect(
-        streamChatCompletion("nvapi-test", { model: MODEL, messages: [], stream: true }),
-      ),
+      collect(streamChatCompletion("nvapi-test", { model: MODEL, messages: [], stream: true })),
     ).rejects.toMatchObject({
       kind: "wrong_model_identity",
       code: "WRONG_MODEL_IDENTITY",
@@ -67,12 +67,14 @@ describe("stream identity enforcement", () => {
   });
 
   it("accepts a stream whose chunks echo the requested model", async () => {
-    global.fetch = jest.fn().mockResolvedValue(
-      makeStreamResponse([
-        `data: {"model":"${MODEL}","choices":[{"delta":{"content":"ok"}}]}\n\n`,
-        "data: [DONE]\n\n",
-      ]),
-    ) as unknown as typeof fetch;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        makeStreamResponse([
+          `data: {"model":"${MODEL}","choices":[{"delta":{"content":"ok"}}]}\n\n`,
+          "data: [DONE]\n\n",
+        ]),
+      ) as unknown as typeof fetch;
 
     const chunks = await collect(
       streamChatCompletion("nvapi-test", { model: MODEL, messages: [], stream: true }),
@@ -81,13 +83,15 @@ describe("stream identity enforcement", () => {
   });
 
   it("ignores chunks without a model field (usage-only frames)", async () => {
-    global.fetch = jest.fn().mockResolvedValue(
-      makeStreamResponse([
-        "data: {\"choices\":[{\"delta\":{}}]}\n\n",
-        `data: {"model":"${MODEL}","choices":[{"delta":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}\n\n`,
-        "data: [DONE]\n\n",
-      ]),
-    ) as unknown as typeof fetch;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        makeStreamResponse([
+          'data: {"choices":[{"delta":{}}]}\n\n',
+          `data: {"model":"${MODEL}","choices":[{"delta":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}\n\n`,
+          "data: [DONE]\n\n",
+        ]),
+      ) as unknown as typeof fetch;
 
     const chunks = await collect(
       streamChatCompletion("nvapi-test", { model: MODEL, messages: [], stream: true }),
@@ -108,7 +112,10 @@ describe("non-stream identity enforcement", () => {
       statusText: "OK",
       headers: { get: () => null },
       body: null,
-      json: async () => ({ model: "moonshotai/kimi-k3.1-pro", choices: [{ message: { content: "x" } }] }),
+      json: async () => ({
+        model: "moonshotai/kimi-k3.1-pro",
+        choices: [{ message: { content: "x" } }],
+      }),
       text: async () => "",
     } as unknown as Response);
 
@@ -128,7 +135,11 @@ describe("non-stream identity enforcement", () => {
       text: async () => "",
     } as unknown as Response);
 
-    const content = await chatCompletion("nvapi-test", { model: MODEL, messages: [], stream: false });
+    const content = await chatCompletion("nvapi-test", {
+      model: MODEL,
+      messages: [],
+      stream: false,
+    });
     expect(content).toBe("x");
   });
 });

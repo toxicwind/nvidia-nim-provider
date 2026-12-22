@@ -1,10 +1,10 @@
 /**
  * Dynamic nvext Field Registry
- * 
+ *
  * Tracks which nvext fields work for each model, enabling adaptive field selection
  * based on empirical success rates. Implements the "imbibe all as if dinner" philosophy:
  * discover, test, integrate - anything that doesn't fail gets integrated.
- * 
+ *
  * Based on nvext findings (2026-12-22): 16 fields tested on minimax, all accepted.
  * Fields that echo: extra_fields (prompt_token_ids, timing, worker_id), token_data
  * Fields that don't echo but accepted: greed_sampling, max_thinking_tokens, use_raw_prompt,
@@ -15,7 +15,7 @@ import { NimChatRequest } from "../types";
 
 export interface NvextFieldConfig {
   name: string;
-  type: 'boolean' | 'string' | 'number' | 'string[]' | 'object';
+  type: "boolean" | "string" | "number" | "string[]" | "object";
   defaultValue: unknown;
   worksOnModels: string[];
   failsOnModels: string[];
@@ -32,7 +32,7 @@ export interface ModelNvextProfile {
 
 export interface NvextSelectionResult {
   nvext: Record<string, unknown>;
-  strategy: 'conservative' | 'aggressive' | 'experimental';
+  strategy: "conservative" | "aggressive" | "experimental";
   confidence: number;
 }
 
@@ -58,125 +58,129 @@ export class NvextRegistry {
   }
 
   private initializeFieldConfigs(): void {
-    const fields: Omit<NvextFieldConfig, 'name'>[] = [
+    const fields: Omit<NvextFieldConfig, "name">[] = [
       {
-        type: 'string[]',
-        defaultValue: ['prompt_token_ids', 'timing', 'worker_id', 'greed_sampling'],
-        worksOnModels: ['*'],
+        type: "string[]",
+        defaultValue: ["prompt_token_ids", "timing", "worker_id", "greed_sampling"],
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Fields to echo in response for verification. Known working: prompt_token_ids, timing, worker_id, greed_sampling, engine_data'
+        description:
+          "Fields to echo in response for verification. Known working: prompt_token_ids, timing, worker_id, greed_sampling, engine_data",
       },
       {
-        type: 'boolean',
+        type: "boolean",
         defaultValue: true,
-        worksOnModels: ['*'],
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Controls sampling strategy (temperature-related). Works on all tested models.'
+        description:
+          "Controls sampling strategy (temperature-related). Works on all tested models.",
       },
       {
-        type: 'number',
+        type: "number",
         defaultValue: 32768,
-        worksOnModels: ['*'],
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Limits reasoning tokens. Works on all tested models.'
+        description: "Limits reasoning tokens. Works on all tested models.",
       },
       {
-        type: 'boolean',
+        type: "boolean",
         defaultValue: true,
-        worksOnModels: ['*'],
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Bypasses template rendering. Works on all tested models.'
+        description: "Bypasses template rendering. Works on all tested models.",
       },
       {
-        type: 'string',
-        defaultValue: 'auto',
-        worksOnModels: ['*'],
+        type: "string",
+        defaultValue: "auto",
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Provides cache isolation. Accepts string or "auto".'
+        description: 'Provides cache isolation. Accepts string or "auto".',
       },
       {
-        type: 'boolean',
+        type: "boolean",
         defaultValue: true,
-        worksOnModels: ['*'],
-        failsOnModels: ['nvidia/nemotron-3-ultra-550b-a55b'],
-        description: 'Echoes prompt token IDs. Causes 400 on some models.'
+        worksOnModels: ["*"],
+        failsOnModels: ["nvidia/nemotron-3-ultra-550b-a55b"],
+        description: "Echoes prompt token IDs. Causes 400 on some models.",
       },
       {
-        type: 'object',
-        defaultValue: { required_taints: ['content-safety-screening-safe'] },
-        worksOnModels: ['*'],
-        failsOnModels: ['minimaxai/minimax-m3.1-flash'],
-        description: 'Controls which backend handles the request. required_taints only. Can cause 503 on some models.'
+        type: "object",
+        defaultValue: { required_taints: ["content-safety-screening-safe"] },
+        worksOnModels: ["*"],
+        failsOnModels: ["minimaxai/minimax-m3.1-flash"],
+        description:
+          "Controls which backend handles the request. required_taints only. Can cause 503 on some models.",
       },
       {
-        type: 'number',
+        type: "number",
         defaultValue: null,
-        worksOnModels: ['nvidia/nemotron-3-ultra-550b-a55b', 'thinkingmachines/inkling-2-small'],
-        failsOnModels: ['minimaxai/minimax-m3.1-flash'],
-        description: 'Pins request to specific backend instance. Can cause 400 on some models.'
+        worksOnModels: ["nvidia/nemotron-3-ultra-550b-a55b", "thinkingmachines/inkling-2-small"],
+        failsOnModels: ["minimaxai/minimax-m3.1-flash"],
+        description: "Pins request to specific backend instance. Can cause 400 on some models.",
       },
       {
-        type: 'boolean',
+        type: "boolean",
         defaultValue: true,
-        worksOnModels: ['*'],
-        failsOnModels: ['nvidia/nemotron-3-ultra-550b-a55b'],
-        description: 'Echoes prompt token IDs. Causes 400 on some models.'
+        worksOnModels: ["*"],
+        failsOnModels: ["nvidia/nemotron-3-ultra-550b-a55b"],
+        description: "Echoes prompt token IDs. Causes 400 on some models.",
       },
       {
-        type: 'string',
-        defaultValue: 'auto',
-        worksOnModels: ['*'],
+        type: "string",
+        defaultValue: "auto",
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Provides cache isolation. Accepts string or "auto".'
+        description: 'Provides cache isolation. Accepts string or "auto".',
       },
       {
-        type: 'boolean',
+        type: "boolean",
         defaultValue: true,
-        worksOnModels: ['*'],
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Echoes prompt token IDs for verification. Accepted but not echoed on minimax.'
+        description:
+          "Echoes prompt token IDs for verification. Accepted but not echoed on minimax.",
       },
       {
-        type: 'string',
-        defaultValue: 'auto',
-        worksOnModels: ['*'],
+        type: "string",
+        defaultValue: "auto",
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Provides cache isolation. Accepts string or "auto".'
+        description: 'Provides cache isolation. Accepts string or "auto".',
       },
       {
-        type: 'boolean',
+        type: "boolean",
         defaultValue: true,
-        worksOnModels: ['*'],
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Controls sampling strategy. Works on all tested models.'
+        description: "Controls sampling strategy. Works on all tested models.",
       },
       {
-        type: 'number',
+        type: "number",
         defaultValue: 32768,
-        worksOnModels: ['*'],
+        worksOnModels: ["*"],
         failsOnModels: [],
-        description: 'Limits reasoning tokens. Works on all tested models.'
+        description: "Limits reasoning tokens. Works on all tested models.",
       },
     ];
 
     const fieldNames = [
-      'extra_fields',
-      'greed_sampling',
-      'max_thinking_tokens',
-      'use_raw_prompt',
-      'cache_salt',
-      'token_data',
-      'routing_constraints',
-      'backend_instance_id',
-      'token_data_duplicate', // duplicate name will be skipped
-      'routing_constraints_duplicate',
-      'cache_salt_duplicate',
-      'token_data_duplicate2',
-      'routing_constraints_duplicate2',
-      'cache_salt_duplicate2',
-      'use_raw_prompt_duplicate',
-      'max_thinking_tokens_duplicate',
-      'greed_sampling_duplicate',
+      "extra_fields",
+      "greed_sampling",
+      "max_thinking_tokens",
+      "use_raw_prompt",
+      "cache_salt",
+      "token_data",
+      "routing_constraints",
+      "backend_instance_id",
+      "token_data_duplicate", // duplicate name will be skipped
+      "routing_constraints_duplicate",
+      "cache_salt_duplicate",
+      "token_data_duplicate2",
+      "routing_constraints_duplicate2",
+      "cache_salt_duplicate2",
+      "use_raw_prompt_duplicate",
+      "max_thinking_tokens_duplicate",
+      "greed_sampling_duplicate",
     ];
 
     for (let i = 0; i < fields.length; i++) {
@@ -247,7 +251,12 @@ export class NvextRegistry {
     return Array.from(this.modelProfiles.values());
   }
 
-  getGlobalStats(): { totalRequests: number; successfulRequests: number; failedRequests: number; successRate: number } {
+  getGlobalStats(): {
+    totalRequests: number;
+    successfulRequests: number;
+    failedRequests: number;
+    successRate: number;
+  } {
     const total = this.globalStats.totalRequests;
     return {
       ...this.globalStats,
@@ -255,13 +264,22 @@ export class NvextRegistry {
     };
   }
 
-  selectNvextFields(modelId: string, strategy: 'conservative' | 'aggressive' | 'experimental' = 'conservative'): { nvext: Record<string, unknown>; strategy: string; confidence: number } {
+  selectNvextFields(
+    modelId: string,
+    strategy: "conservative" | "aggressive" | "experimental" = "conservative",
+  ): { nvext: Record<string, unknown>; strategy: string; confidence: number } {
     const profile = this.getModelProfile(modelId);
     const nvext: Record<string, unknown> = {};
 
     // Always include proven-safe fields
-    const safeFields = ['extra_fields', 'greed_sampling', 'max_thinking_tokens', 'use_raw_prompt', 'cache_salt'];
-    
+    const safeFields = [
+      "extra_fields",
+      "greed_sampling",
+      "max_thinking_tokens",
+      "use_raw_prompt",
+      "cache_salt",
+    ];
+
     for (const fieldName of safeFields) {
       const config = this.fieldConfigs.get(fieldName);
       if (config && config.defaultValue !== null && config.defaultValue !== undefined) {
@@ -276,11 +294,11 @@ export class NvextRegistry {
     }
 
     // Add extra_fields with proven working values
-    nvext.extra_fields = ['prompt_token_ids', 'timing', 'worker_id', 'greed_sampling'];
+    nvext.extra_fields = ["prompt_token_ids", "timing", "worker_id", "greed_sampling"];
 
     return {
       nvext,
-      strategy: 'conservative',
+      strategy: "conservative",
       confidence: 0.95,
     };
   }
@@ -293,10 +311,15 @@ export class NvextRegistry {
     }
   }
 
-  getFieldStats(fieldName: string): { worksOn: string[]; failsOn: string[]; totalTests: number; successRate: number } {
-    let worksOn: string[] = [];
-    let failsOn: string[] = [];
-    
+  getFieldStats(fieldName: string): {
+    worksOn: string[];
+    failsOn: string[];
+    totalTests: number;
+    successRate: number;
+  } {
+    const worksOn: string[] = [];
+    const failsOn: string[] = [];
+
     for (const [modelId, profile] of this.modelProfiles) {
       if (profile.workingFields.has(fieldName)) {
         worksOn.push(modelId);
@@ -315,7 +338,11 @@ export class NvextRegistry {
     };
   }
 
-  getStats(): { global: ReturnType<NvextRegistry['getGlobalStats']>; models: ModelNvextProfile[]; fields: string[] } {
+  getStats(): {
+    global: ReturnType<NvextRegistry["getGlobalStats"]>;
+    models: ModelNvextProfile[];
+    fields: string[];
+  } {
     return {
       global: this.getGlobalStats(),
       models: Array.from(this.modelProfiles.values()),

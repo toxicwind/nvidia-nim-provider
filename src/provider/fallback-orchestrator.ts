@@ -80,7 +80,12 @@ export interface SecondaryRouteHealth {
 export interface SecondaryFallbackDecision {
   readonly shouldFallback: boolean;
   readonly targetId?: string;
-  readonly reason: "healthy-secondary" | "no-candidates" | "circuit-open" | "insufficient-headroom" | "at-concurrency-cap";
+  readonly reason:
+    | "healthy-secondary"
+    | "no-candidates"
+    | "circuit-open"
+    | "insufficient-headroom"
+    | "at-concurrency-cap";
 }
 
 export function evaluateSecondaryFallback(

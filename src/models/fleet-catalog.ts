@@ -147,9 +147,7 @@ function scanFile(file: string, source: FleetCatalogSource): FleetCatalogEntry[]
  * Scan the three known fleet catalog layouts under `homedir` (and `tauHome`
  * for tau, when set). mimetite first — its adapter is the fleet default.
  */
-export function loadFleetCatalogEntries(
-  options: FleetCatalogOptions = {},
-): FleetCatalogEntry[] {
+export function loadFleetCatalogEntries(options: FleetCatalogOptions = {}): FleetCatalogEntry[] {
   const home = options.homedir ?? homedir();
   const tauHome = options.tauHome;
   const entries: FleetCatalogEntry[] = [

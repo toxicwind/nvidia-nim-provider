@@ -8,7 +8,11 @@
  * generous read once headers arrive (alias-shim v3.1 pattern: a slow-but-alive
  * upstream is never killed mid-generation).
  */
-import { DEFAULT_NETWORK_CONFIG, ConfigManager, DEFAULT_FALLBACK_CONFIG } from "../../src/shared/config";
+import {
+  DEFAULT_NETWORK_CONFIG,
+  ConfigManager,
+  DEFAULT_FALLBACK_CONFIG,
+} from "../../src/shared/config";
 
 describe("cold-aware network defaults", () => {
   it("raises the stream idle timeout default to 300s for NIM cold starts", () => {
@@ -21,7 +25,7 @@ describe("cold-aware network defaults", () => {
   });
 
   it("reads the connect timeout from settings with 15..3600 clamping", () => {
-    const store = (ConfigManager as unknown as { getConfiguration: () => unknown });
+    const store = ConfigManager as unknown as { getConfiguration: () => unknown };
     void store;
     // Default path (no workspace override) resolves the fleet default.
     const config = ConfigManager.getNetworkConfig();

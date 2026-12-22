@@ -264,7 +264,9 @@ export class ConfigManager {
                 if (validAdvanceTokens.has(token)) {
                   return true;
                 }
-                warnUnknownConfig(`Unknown chain advance signal "${token}" in fallback.advanceOn; skipping.`);
+                warnUnknownConfig(
+                  `Unknown chain advance signal "${token}" in fallback.advanceOn; skipping.`,
+                );
                 return false;
               }),
           ),

@@ -28,10 +28,7 @@ export interface SanitizedInputType {
  * supplied. Never throws — callers decide whether to surface `error` or fail
  * the request; {@link buildEmbeddingsBody} throws a typed error.
  */
-export function sanitizeEmbeddingsInputType(
-  model: string,
-  inputType: unknown,
-): SanitizedInputType {
+export function sanitizeEmbeddingsInputType(model: string, inputType: unknown): SanitizedInputType {
   if (!isAsymmetricEmbeddingModel(model)) {
     // Symmetric models must omit input_type entirely.
     return {};

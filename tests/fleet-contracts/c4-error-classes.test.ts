@@ -27,14 +27,12 @@ describe("isBillingQuotaDetail", () => {
     expect(isBillingQuotaDetail(detail)).toBe(true);
   });
 
-  it.each([
-    "Rate limit exceeded, retry later",
-    "Too many requests",
-    undefined,
-    "",
-  ])("does not flag transient %j", (detail) => {
-    expect(isBillingQuotaDetail(detail)).toBe(false);
-  });
+  it.each(["Rate limit exceeded, retry later", "Too many requests", undefined, ""])(
+    "does not flag transient %j",
+    (detail) => {
+      expect(isBillingQuotaDetail(detail)).toBe(false);
+    },
+  );
 });
 
 describe("classifyApiError billing 429", () => {

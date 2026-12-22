@@ -45,8 +45,7 @@ export const ERROR_MESSAGES: Record<string, StructuredError> = {
   },
   billing_suspended: {
     code: "BILLING_SUSPENDED",
-    cause:
-      "The NVIDIA NIM account is in a billing/quota hard state, not a transient rate limit.",
+    cause: "The NVIDIA NIM account is in a billing/quota hard state, not a transient rate limit.",
     action:
       "Resolve the account quota/billing state at build.nvidia.com before retrying. This error does not auto-retry and never fails over.",
   },
@@ -106,7 +105,8 @@ export const ERROR_MESSAGES: Record<string, StructuredError> = {
   content_safety_screening: {
     code: "CONTENT_SAFETY_SCREENING",
     cause: "NVIDIA NIM rejected the request: input rejected by content safety screening.",
-    action: "Strip thinking_blocks, reasoning_effort, and 'data:' substrings from the request. Route images to a non-NVIDIA vision reviewer. Start a new session if the filter has tripped.",
+    action:
+      "Strip thinking_blocks, reasoning_effort, and 'data:' substrings from the request. Route images to a non-NVIDIA vision reviewer. Start a new session if the filter has tripped.",
   },
   unknown: {
     code: "NVIDIA_NIM_ERROR",

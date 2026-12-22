@@ -69,9 +69,9 @@ describe("advanceOn gating", () => {
 
   it("NEVER advances on billing_suspended even when 429 advances", () => {
     const err = new NvidiaApiError("billing_suspended", "quota", { status: 429 });
-    expect(isFallbackEligibleError(err, withAdvanceOn(["5xx", "conn", "429", "402", "404"]), 0, false)).toBe(
-      false,
-    );
+    expect(
+      isFallbackEligibleError(err, withAdvanceOn(["5xx", "conn", "429", "402", "404"]), 0, false),
+    ).toBe(false);
   });
 
   it("NEVER advances on wrong_model_identity", () => {

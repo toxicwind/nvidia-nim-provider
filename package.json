@@ -242,9 +242,21 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["5xx", "conn", "429", "402", "404"]
+            "enum": [
+              "5xx",
+              "conn",
+              "429",
+              "402",
+              "404"
+            ]
           },
-          "default": ["5xx", "conn", "429", "402", "404"],
+          "default": [
+            "5xx",
+            "conn",
+            "429",
+            "402",
+            "404"
+          ],
           "description": "Chain-advancing signals: which failures move the ordered fallback chain to the next candidate (each candidate is tried exactly once). 5xx = server errors, conn = connection failures, 429/402/404 = status codes (404 covers the model-gone/410 family). HTTP 401 never advances (auth failure stays visible); billing/quota 429s never advance (hard state)."
         },
         "nvidia-nim.network.streamIdleTimeout": {
@@ -431,7 +443,8 @@
     "typescript-eslint": "^8.58.2"
   },
   "dependencies": {
-    "jsonrepair": "^3.14.0"
+    "jsonrepair": "^3.14.0",
+    "openai": "^7.80.0"
   },
   "overrides": {
     "minimist": "1.2.8"

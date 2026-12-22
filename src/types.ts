@@ -2,7 +2,7 @@ export type Json = string | number | boolean | null | Json[] | { [k: string]: Js
 export type JsonObject = { [k: string]: Json };
 
 export type NimContentPart =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; thinking_blocks?: unknown[] }
   | { type: "image_url"; image_url: { url: string } };
 
 export interface NimChatMessage {
@@ -12,6 +12,8 @@ export interface NimChatMessage {
   tool_calls?: NimToolCall[];
   tool_call_id?: string;
   reasoning_content?: string;
+  /** Non-standard field: reasoning effort for this message (NVIDIA 422 trigger) */
+  reasoning_effort?: string;
 }
 
 export interface NimToolCall {

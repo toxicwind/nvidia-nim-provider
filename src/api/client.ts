@@ -564,7 +564,11 @@ export async function chatCompletion(
       choices?: Array<{ message?: { content?: string } }>;
     };
     // Fleet contract 3: identity enforcement on non-stream responses too.
-    if (typeof data.model === "string" && data.model.length > 0 && data.model !== requestBody.model) {
+    if (
+      typeof data.model === "string" &&
+      data.model.length > 0 &&
+      data.model !== requestBody.model
+    ) {
       throw new NvidiaApiError(
         "wrong_model_identity",
         `[WRONG_MODEL_IDENTITY] Upstream returned model '${data.model}', expected '${requestBody.model}'. ` +

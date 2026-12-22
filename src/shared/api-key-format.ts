@@ -65,7 +65,8 @@ export function validateNvidiaApiKey(value: string): ApiKeyValidation {
       return {
         kind: "malformed",
         valid: false,
-        reason: "nvapi- payload contains invalid characters (expected base64url-safe A-Z a-z 0-9 _ -)",
+        reason:
+          "nvapi- payload contains invalid characters (expected base64url-safe A-Z a-z 0-9 _ -)",
       };
     }
     return { kind: "nvapi", valid: true };
