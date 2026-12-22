@@ -526,11 +526,25 @@ export class NimRequestBuilder {
     // Strip NVIDIA-problematic fields before sending (422 content safety fix)
     stripNvidiaProblematicFields(requestBody);
 
-    // Add nvext telemetry for debugging (from nvext findings 2026-12-22):
-    // extra_fields echoes prompt_token_ids, timing, worker_id for verification.
+    // Add nvext telemetry and routing (from nvext findings 2026-12-22):
+    // extra_fields echoes prompt_token_ids, timing, worker_id, greed_sampling for verification.
+    // greed_sampling controls sampling strategy (temperature-related).
+    // max_thinking_tokens limits reasoning tokens.
+    // use_raw_prompt bypasses template rendering.
     // Only add if not already present (user may have set their own nvext).
     if (!requestBody.nvext) {
-      requestBody.nvext = { extra_fields: ["prompt_token_ids", "timing", "worker_id"] };
+      requestBody.nvext = {
+        extra_fields: ["prompt_token_ids", "timing", "worker_id", "greed_sampling"],
+        greed_sampling: true,
+        max_thinking_tokens: 32768,
+        use_raw_prompt: true
+      };
+    } else if (typeof requestBody.nvext === 'object' && requestBody.nvext !== null) {
+      const nvext = requestBody.nvext as Record<string, unknown>;
+      if (!('extra_fields' in nvext)) nvext.extra_fields = ["prompt_token_ids", "timing", "worker_id", "greed_sampling"];
+      if (!('greed_sampling' in nvext)) nvext.greed_sampling = true;
+      if (!('max_thinking_tokens' in nvext)) nvext.max_thinking_tokens = 32768;
+      if (!('use_raw_prompt' in nvext)) nvext.use_raw_prompt = true;
     }
 
     const reasoningIsolationExpected = isReasoningIsolationExpected(adapter, reasoningMode);

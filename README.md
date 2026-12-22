@@ -44,7 +44,7 @@ The extension routes Copilot Chat to NVIDIA NIM models with automatic failover, 
 
 **Reasoning controls.** Collapsible thinking blocks via VS Code's `LanguageModelThinkingPart`, plus per-turn effort control from `None` to `Max` in the Copilot model dropdown.
 
-**Failover.** When the active model returns 429, 404, 410, an empty stream, or a timeout, the same prompt is rerouted to a backup. A configurable `fallback.priorityList` is tried first; text requests fall back to Nemotron 3.5 Lightning and image requests to Nemotron 3.5 Super VL by default. The next turn retries the original model, unless NVIDIA has retired it (HTTP 410): a retired model is skipped and hidden from the picker for the rest of the session.
+**Failover with circuit breaker.** When the active model returns 429, 404, 410, an empty stream, or a timeout, the same prompt is rerouted to a backup. A configurable `fallback.priorityList` is tried first; text requests fall back to Nemotron 3.5 Lightning and image requests to Nemotron 3.5 Super VL by default. The next turn retries the original model, unless NVIDIA has retired it (HTTP 410): a retired model is skipped and hidden from the picker for the rest of the session. A `SecondaryRouteHealth` circuit breaker tracks consecutive failures per backup model and suppresses unhealthy routes via `evaluateSecondaryFallback` until recovery.
 
 **Repetition guard.** Detects degenerate "Let me fix..." output loops mid-stream and ends the turn cleanly instead of spinning forever.
 
@@ -53,6 +53,12 @@ The extension routes Copilot Chat to NVIDIA NIM models with automatic failover, 
 **Context auto-compaction.** Long sessions get compacted in the background by a dedicated model so you don't hit `HTTP 400 Context Window Exceeded`.
 
 **Status bar & diagnostics.** Token utilization in the status bar, prompt/completion counts in Copilot's context window widget, and millisecond TTFT logs when debug logging is on.
+
+**NVIDIA 422 content safety screening fixes.** The extension strips `thinking_blocks` from responses, escapes `data:` substrings in request payloads, and drops `reasoning_effort` for MiniMax models via `stripNvidiaProblematicFields()` in `request-builder.ts`. The MiniMax adapter declares no `reasoning_effort` support and an empty `supportedReasoningModes`. Content safety screening errors are classified as `content_safety_screening` in `errors.ts` and added to `NEVER_ADVANCE_KINDS` in `fallback-orchestrator.ts` so they never trigger chain advancement.
+
+**nvext telemetry.** Responses include `nvext` fields: `backend_instance_id`, `extra_fields` (prompt_token_ids, timing, worker_id), `token_data`, and `routing_constraints` for observability.
+
+**Hermes binary ported to Bun/TypeScript.** The Hermes reasoning parser is now a pure TypeScript module with config fixes applied.
 
 ---
 
@@ -179,31 +185,39 @@ All requests go directly from your VS Code client to the official NVIDIA NIM API
 
 **A:** While unofficial, try this page: https://nimstats.aathil.com/
 
+---
+
 ## Development
 
 ### Prerequisites
+
 - Node.js (>=20) and npm
 
 ### Install dependencies
+
 ```bash
 npm install
 ```
 
 ### Build the extension
+
 ```bash
 npm run compile   # produces the compiled output in ./out
 ```
 
 ### Run the test suite
+
 ```bash
-npm test          # runs Jest; all tests should pass
+npm test          # runs Jest; 1357 tests passing
 ```
 
 ### Create a VSIX package (for local installation)
+
 ```bash
 npm run package:vsix   # compiles then packages the extension
 ```
-The resulting `.vsix` file can be installed via **Extensions → Install from VSIX…** in VS Code.
+
+The resulting `.vsix` file can be installed via **Extensions → Install from VSIX…** in VS Code.
 
 ---
 

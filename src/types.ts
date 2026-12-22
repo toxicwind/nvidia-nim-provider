@@ -47,6 +47,19 @@ export interface NimChatRequest {
     extra_fields?: string[];
     token_data?: boolean;
     routing_constraints?: { required_taints?: string[] };
+    greed_sampling?: boolean;
+    max_thinking_tokens?: number;
+    cache_salt?: string;
+    use_raw_prompt?: boolean;
+    annotations?: unknown;
+    metadata_upload?: boolean;
+    prefill_worker_id?: number;
+    decode_worker_id?: number;
+    dp_rank?: number;
+    prefill_dp_rank?: number;
+    agent_hints?: unknown;
+    request_timestamp_ms?: number;
+    router?: unknown;
   };
   /** vLLM: render the trailing assistant message open so the model continues it. */
   continue_final_message?: boolean;
