@@ -531,13 +531,18 @@ export class NimRequestBuilder {
     // greed_sampling controls sampling strategy (temperature-related).
     // max_thinking_tokens limits reasoning tokens.
     // use_raw_prompt bypasses template rendering.
+    // routing_constraints controls backend routing (taints/tolerations).
+    // backend_instance_id pins to specific backend for consistency.
+    // token_data enables request deduplication via prompt_token_ids echo.
     // Only add if not already present (user may have set their own nvext).
     if (!requestBody.nvext) {
       requestBody.nvext = {
         extra_fields: ["prompt_token_ids", "timing", "worker_id", "greed_sampling"],
         greed_sampling: true,
         max_thinking_tokens: 32768,
-        use_raw_prompt: true
+        use_raw_prompt: true,
+        routing_constraints: { required_taints: ["content-safety-screening-safe"] },
+        token_data: true
       };
     } else if (typeof requestBody.nvext === 'object' && requestBody.nvext !== null) {
       const nvext = requestBody.nvext as Record<string, unknown>;
@@ -545,6 +550,8 @@ export class NimRequestBuilder {
       if (!('greed_sampling' in nvext)) nvext.greed_sampling = true;
       if (!('max_thinking_tokens' in nvext)) nvext.max_thinking_tokens = 32768;
       if (!('use_raw_prompt' in nvext)) nvext.use_raw_prompt = true;
+      if (!('routing_constraints' in nvext)) nvext.routing_constraints = { required_taints: ["content-safety-screening-safe"] };
+      if (!('token_data' in nvext)) nvext.token_data = true;
     }
 
     const reasoningIsolationExpected = isReasoningIsolationExpected(adapter, reasoningMode);
