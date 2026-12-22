@@ -52,6 +52,11 @@ If **Local** is missing from the harness button, also set `"chat.editor.localAge
 - **Cause:** The model endpoint is decommissioned (`410 Gone`) or unavailable for this key (`404 Not Found`).
 - **Fix:** With `"nvidia-nim.fallback.enabled": true`, the extension handles this automatically. Otherwise, switch to `Nemotron 3.5 Lightning`, `GLM 5.3 Flash`, or `Nemotron 3.5 Super VL`.
 
+### HTTP 422 Content Safety Screening
+
+- **Cause:** NVIDIA NIM rejected the request: . This happens when the request contains ,  (on minimax-m3.1-flash), or the substring  (false-positive data URI detection). Once triggered, the safety filter does not untrip for that session.
+- **Fix:** The extension automatically strips , escapes  → , and drops  for minimax before sending. If the filter has already tripped, start a new chat session. For image-heavy conversations, route screenshots to a non-NVIDIA vision reviewer (Inkling 2 Small is the most resilient).
+
 ### HTTP 429 Too Many Requests / 529 Overloaded
 
 - **Cause:** NVIDIA NIM rate limit reached on the free tier.
