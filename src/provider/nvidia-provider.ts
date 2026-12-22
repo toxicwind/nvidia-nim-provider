@@ -45,6 +45,21 @@ export interface NvidiaStreamChunk {
   isError: boolean;
 }
 
+interface OpenAIChatCompletion {
+  choices: Array<{
+    message: {
+      content: string | null;
+    };
+    finish_reason: string | null;
+  }>;
+  model: string;
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
+}
+
 interface OpenAIStreamChunk {
   choices: Array<{
     delta?: {
@@ -187,9 +202,10 @@ export class NvidiaProvider {
 
     try {
       // OpenAI SDK types don't include NVIDIA-specific nvext fields; cast to satisfy SDK
+      // We know stream is false here, so response is ChatCompletion (not Stream)
       const response = await this.client.chat.completions.create(
         requestBody as Parameters<typeof this.client.chat.completions.create>[0],
-      );
+      ) as OpenAIChatCompletion;
       const choice = response.choices[0];
 
       return {
