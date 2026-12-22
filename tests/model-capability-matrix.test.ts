@@ -141,18 +141,18 @@ const CAPABILITY_MATRIX: CapabilityMatrixCase[] = [
   },
   {
     modelId: "minimaxai/minimax-m3.1-flash",
-    reasoningModes: ["low", "medium", "high", "xhigh", "max"],
+    reasoningModes: [],
     reasoningCases: [
-      { mode: "none", expectedFields: { chat_template_kwargs: { reasoning_effort: "low" } } },
+      { mode: "none", expectedFields: {} },
       ...["low", "medium", "high", "xhigh", "max"].map((mode) => ({
         mode,
-        expectedFields: { chat_template_kwargs: { reasoning_effort: mode } },
+        expectedFields: {},
       })),
     ],
-    reasoningParameterFormat: "chat_template_kwargs",
+    reasoningParameterFormat: "none",
     toolCallProtocol: "native-and-text",
     reasoningRouting: "isolated",
-    contentOnlyMode: "low",
+    contentOnlyMode: "none",
     contentOnlyRouting: "text",
     thinkTag: "mm:think",
   },

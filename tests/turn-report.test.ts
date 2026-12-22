@@ -155,7 +155,7 @@ describe("turn-report", () => {
     };
     expect(parsed.extension).toBe("nvidia-nim-provider");
     expect(parsed.version).toBe(EXTENSION_VERSION);
-    expect(parsed.settings.streamIdleTimeout).toBe(120);
+    expect(parsed.settings.streamIdleTimeout).toBe(300); // fleet contract 1: cold-aware default
     expect(parsed.settings.firstTokenTimeoutSeconds).toBeNull();
     // The bug report check tells a turn report from a session log by `events`.
     expect(parsed.events).toBeUndefined();
@@ -354,7 +354,7 @@ describe("turn-report", () => {
     };
     expect(parsed.settings.logStreamChunks).toBe(false);
     expect(parsed.settings.logUserMessages).toBe(false);
-    expect(parsed.settings.streamIdleTimeout).toBe(120);
+    expect(parsed.settings.streamIdleTimeout).toBe(300); // fleet contract 1: cold-aware default
     expect(parsed.settings.firstTokenTimeoutSeconds).toBeNull();
     expect(parsed.settings.fallbackOnFirstTokenTimeout).toBe(true);
     expect(parsed.turns).toHaveLength(1);

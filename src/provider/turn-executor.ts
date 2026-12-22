@@ -476,6 +476,9 @@ export class ModelTurnExecutor {
               maxRepeatedLines: generationConfig.maxRepeatedLines,
               maxLoopContinues: MAX_LOOP_CONTINUES,
               idleTimeoutMs: networkConfig.streamIdleTimeout * 1000,
+              // Fleet contract 1: cold-aware connect/headers deadline; the
+              // idle watchdog above governs reads between chunks once alive.
+              connectTimeoutMs: networkConfig.connectTimeoutSeconds * 1000,
               toolsConfig: toolsConfig,
               hasRetriedRepetitionLoop: state.loopContinueCount >= MAX_LOOP_CONTINUES,
               parseEmbeddedToolText,

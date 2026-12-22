@@ -41,6 +41,13 @@ export interface NimChatRequest {
   reasoning_effort?: string;
   enable_thinking?: boolean;
   chat_template_kwargs?: Record<string, unknown>;
+  /** NVIDIA NIM extension: routing, telemetry, and backend pinning (nvext findings 2026-12-22). */
+  nvext?: {
+    backend_instance_id?: number;
+    extra_fields?: string[];
+    token_data?: boolean;
+    routing_constraints?: { required_taints?: string[] };
+  };
   /** vLLM: render the trailing assistant message open so the model continues it. */
   continue_final_message?: boolean;
   add_generation_prompt?: boolean;

@@ -3,6 +3,9 @@ import { PROVIDER_DISPLAY_NAME } from "../shared/constants";
 export type ApiErrorKind =
   | "auth_failed"
   | "rate_limited"
+  | "billing_suspended"
+  | "payment_required"
+  | "wrong_model_identity"
   | "model_unavailable"
   | "server_error"
   | "timeout"
@@ -11,6 +14,7 @@ export type ApiErrorKind =
   | "token_limit"
   | "empty_stream"
   | "invalid_request"
+  | "content_safety_screening"
   | "unknown";
 
 export interface ApiErrorContext {
@@ -38,6 +42,25 @@ export const ERROR_MESSAGES: Record<string, StructuredError> = {
     code: "RATE_LIMITED",
     cause: "Too many requests to NVIDIA NIM API.",
     action: "Wait a moment and try again. Consider switching to a different model.",
+  },
+  billing_suspended: {
+    code: "BILLING_SUSPENDED",
+    cause:
+      "The NVIDIA NIM account is in a billing/quota hard state, not a transient rate limit.",
+    action:
+      "Resolve the account quota/billing state at build.nvidia.com before retrying. This error does not auto-retry and never fails over.",
+  },
+  payment_required: {
+    code: "PAYMENT_REQUIRED",
+    cause: "NVIDIA NIM requires payment or credit for this model (HTTP 402).",
+    action: "Check your NVIDIA account credit, or pick a free-tier model or fallback.",
+  },
+  wrong_model_identity: {
+    code: "WRONG_MODEL_IDENTITY",
+    cause:
+      "Upstream returned a different model than the one requested; refusing to disguise another model as the requested one.",
+    action:
+      "This is a routing fault, not a model fault. Do not retry the same chain; report it with the turn report.",
   },
   model_unavailable: {
     code: "MODEL_UNAVAILABLE",
@@ -80,6 +103,11 @@ export const ERROR_MESSAGES: Record<string, StructuredError> = {
     cause: "NVIDIA NIM rejected the request.",
     action: "Check the selected model, messages, and tool arguments, then try again.",
   },
+  content_safety_screening: {
+    code: "CONTENT_SAFETY_SCREENING",
+    cause: "NVIDIA NIM rejected the request: input rejected by content safety screening.",
+    action: "Strip thinking_blocks, reasoning_effort, and 'data:' substrings from the request. Route images to a non-NVIDIA vision reviewer. Start a new session if the filter has tripped.",
+  },
   unknown: {
     code: "NVIDIA_NIM_ERROR",
     cause: "The NVIDIA NIM request failed.",
@@ -88,6 +116,41 @@ export const ERROR_MESSAGES: Record<string, StructuredError> = {
 };
 
 const RETRYABLE_STATUS_CODES = new Set([429, 502, 503, 504, 529]);
+
+/**
+ * Kinds that are HARD permanent states or routing faults: never retried,
+ * never chain-advancing, always surfaced loud (fleet contracts 3 + 4,
+ * nim-kimi-sidecar classification).
+ */
+const HARD_KINDS: ReadonlySet<ApiErrorKind> = new Set([
+  "auth_failed",
+  "billing_suspended",
+  "payment_required",
+  "wrong_model_identity",
+]);
+
+/** True for errors that must never retry or advance the fallback chain. */
+export function isFallbackEligibleHard(err: unknown): boolean {
+  return (
+    (err instanceof NvidiaApiError || (err instanceof Error && err.name === "NvidiaApiError")) &&
+    HARD_KINDS.has((err as NvidiaApiError).kind)
+  );
+}
+
+/**
+ * Billing/quota words that turn a 429 into a HARD permanent state
+ * (fleet contract 4, sidecar classify_429 pattern): the account is
+ * suspended/exhausted, not throttled. Retry or failover cannot fix it.
+ */
+const BILLING_WORDS = ["quota", "billing", "suspend", "insufficient", "balance", "credit"];
+
+export function isBillingQuotaDetail(detail: string | undefined): boolean {
+  if (typeof detail !== "string" || detail.length === 0) {
+    return false;
+  }
+  const low = detail.toLowerCase();
+  return BILLING_WORDS.some((word) => low.includes(word));
+}
 
 /**
  * NIM answers a model whose workers are all busy with HTTP 500 or 503 and a
@@ -214,7 +277,12 @@ export class NvidiaApiError extends Error {
     this.code = ERROR_MESSAGES[kind]?.code ?? "NVIDIA_NIM_ERROR";
     this.status = context.status;
     this.operation = context.operation;
-    this.retryable = context.status !== undefined && RETRYABLE_STATUS_CODES.has(context.status);
+    // Hard kinds are never retryable even when their status (429/502) would
+    // otherwise be: a billing 429 or an identity mismatch must surface loud.
+    this.retryable =
+      context.status !== undefined &&
+      RETRYABLE_STATUS_CODES.has(context.status) &&
+      !HARD_KINDS.has(kind);
     this.contextOverflow = context.contextOverflow;
     this.timeoutKind = context.timeoutKind;
 
@@ -279,6 +347,9 @@ function classifyKind(error: unknown, status: number | undefined): ApiErrorKind 
   if (status === 401 || status === 403) {
     return "auth_failed";
   }
+  if (status === 402) {
+    return "payment_required";
+  }
   if (status === 429 || status === 529) {
     return "rate_limited";
   }
@@ -321,7 +392,20 @@ function buildClassifiedMessage(
   const detail = originalDetail && originalDetail !== structured.cause ? originalDetail : undefined;
 
   let cause = structured.cause;
-  if (kind === "auth_failed") {
+  if (kind === "auth_failed" && /invalid issuer/i.test(originalDetail)) {
+    // Fleet contract 7 (lane-split, wire-verified 2026-12-06): a Starfleet
+    // SSO id_token is listing-only on the integrate lane; inference needs an
+    // nvapi- key. Name the credential class instead of an opaque 401.
+    cause =
+      "Authentication failed: the presented credential is a Starfleet SSO id_token, " +
+      "which is listing-only on integrate.api.nvidia.com (inference returns 401 'Invalid issuer'). " +
+      "Inference requires an nvapi- key.";
+  } else if (kind === "auth_failed" && /missing dot delimiter/i.test(originalDetail)) {
+    cause =
+      "Authentication failed: the presented credential is an opaque access_token " +
+      "(not a JWT; inference router reports 'Missing dot delimiter(s)'). " +
+      "Inference requires an nvapi- key.";
+  } else if (kind === "auth_failed") {
     cause = "Authentication failed. Your API key may be invalid or expired.";
   } else if (kind === "rate_limited" && isModelCapacityDetail(originalDetail)) {
     cause = context.model
@@ -342,6 +426,9 @@ function buildClassifiedMessage(
   } else if (kind === "invalid_request" && context.status === 422) {
     cause =
       "NVIDIA NIM rejected the request: unprocessable request content or media rejected by endpoint validation.";
+  } else if (kind === "content_safety_screening") {
+    cause =
+      "NVIDIA NIM rejected the request: input rejected by content safety screening. Strip thinking_blocks, reasoning_effort, and 'data:' substrings. Route images to a non-NVIDIA vision reviewer.";
   } else if (kind === "server_error") {
     cause = "Server error. The NVIDIA NIM service may be experiencing issues.";
   } else if (kind === "timeout" && context.operation === "stream") {
@@ -381,6 +468,15 @@ export function classifyApiError(error: unknown, context: ApiErrorContext = {}):
   // Refine HTTP 400/413/422: only classify as context_overflow when the detail
   // text matches known context-limit patterns; otherwise keep invalid_request.
   const detail = context.detail;
+  // Fleet contract 4: a 429 carrying billing/quota words is a HARD permanent
+  // state (sidecar classify_429), never a transient rate limit.
+  if (kind === "rate_limited" && status === 429 && isBillingQuotaDetail(detail)) {
+    kind = "billing_suspended";
+  }
+  // NVIDIA 422 Content Safety Screening: detect from detail text
+  if (status === 422 && detail && /content safety screening|input rejected/i.test(detail)) {
+    kind = "content_safety_screening";
+  }
   if (
     kind === "invalid_request" &&
     (status === 400 || status === 413 || status === 422) &&

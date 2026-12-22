@@ -61,6 +61,8 @@ export interface StreamAttemptInput {
   maxRepeatedLines: number;
   maxLoopContinues: number;
   idleTimeoutMs?: number;
+  /** Fleet contract 1: connect + headers deadline (alias-shim v3.1 split). */
+  connectTimeoutMs?: number;
   /** When false, skip DSML/XML embedded tool recovery (native-only adapters). */
   parseEmbeddedToolText?: boolean;
   onRetryAttempt?: () => boolean;
@@ -450,6 +452,7 @@ export async function runStreamAttempt(input: StreamAttemptInput): Promise<Strea
         maxFetchAttempts: input.maxFetchAttempts,
         firstTokenTimeoutMs: input.firstTokenTimeoutMs,
         idleTimeoutMs: input.idleTimeoutMs,
+        connectTimeoutMs: input.connectTimeoutMs,
         onRetryAttempt: input.onRetryAttempt,
       },
     )) {

@@ -1,11 +1,11 @@
 {
-  "name": "nvidia-nim-agent",
-  "publisher": "neuraldock",
-  "displayName": "NVIDIA NIM Agent",
-  "description": "Use NVIDIA NIM reasoning models in GitHub Copilot Chat for VS Code",
+  "name": "nim-fleet",
+  "publisher": "hyperorchid",
+  "displayName": "Fleet NIM Agent",
+  "description": "Fleet-hardened NVIDIA NIM agent for GitHub Copilot Chat: cold-aware timeouts, chain discipline, lane-split auth, and fleet catalog awareness",
   "version": "1.16.0",
   "license": "MIT",
-  "homepage": "https://marketplace.visualstudio.com/items?itemName=neuraldock.nvidia-nim-agent",
+  "homepage": "https://github.com/BaUka0/nvidia-nim-provider",
   "bugs": {
     "url": "https://github.com/BaUka0/nvidia-nim-provider/issues"
   },
@@ -238,12 +238,28 @@
           "default": true,
           "description": "Show a VS Code notification message when fallback occurs."
         },
+        "nvidia-nim.fallback.advanceOn": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["5xx", "conn", "429", "402", "404"]
+          },
+          "default": ["5xx", "conn", "429", "402", "404"],
+          "description": "Chain-advancing signals: which failures move the ordered fallback chain to the next candidate (each candidate is tried exactly once). 5xx = server errors, conn = connection failures, 429/402/404 = status codes (404 covers the model-gone/410 family). HTTP 401 never advances (auth failure stays visible); billing/quota 429s never advance (hard state)."
+        },
         "nvidia-nim.network.streamIdleTimeout": {
           "type": "integer",
-          "default": 120,
+          "default": 300,
           "minimum": 15,
           "maximum": 3600,
-          "description": "Maximum idle watchdog time in seconds between streamed chunks or tool calls before timing out (15–3600 seconds). Increase for complex autonomous agent workflows."
+          "description": "Maximum idle watchdog time in seconds between streamed chunks or tool calls before timing out (15–3600 seconds). Fleet default is 300: integrate.api.nvidia.com serverless cold load + queue routinely takes ~120s after idle, and a slow-but-alive stream is never killed mid-generation. Increase for complex autonomous agent workflows."
+        },
+        "nvidia-nim.network.connectTimeoutSeconds": {
+          "type": "integer",
+          "default": 300,
+          "minimum": 15,
+          "maximum": 3600,
+          "description": "Deadline in seconds for connecting and receiving response headers (15–3600 seconds). Generous by default because NVIDIA NIM serverless cold starts routinely take ~120s; once headers arrive, the idle watchdog above governs reads instead (alias-shim v3.1 timeout split)."
         },
         "nvidia-nim.network.maxHttpRetries": {
           "type": "integer",

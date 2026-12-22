@@ -148,10 +148,24 @@ describe("ConfigManager", () => {
     it("returns defaults when no settings are set", () => {
       const config = ConfigManager.getNetworkConfig();
       expect(config).toEqual(DEFAULT_NETWORK_CONFIG);
-      expect(config.streamIdleTimeout).toBe(120);
+      // Fleet contract 1: cold-aware — NIM serverless cold load + queue
+      // routinely ~120s, so the idle watchdog default is 300s (sidecar parity).
+      expect(config.streamIdleTimeout).toBe(300);
+      expect(config.connectTimeoutSeconds).toBe(300);
       expect(config.maxHttpRetries).toBe(3);
       expect(config.maxEmptyStreamRetries).toBe(2);
       expect(config.maxTotalFetchAttempts).toBe(6);
+    });
+
+    it("clamps connectTimeoutSeconds within 15..3600", () => {
+      mockStore["network.connectTimeoutSeconds"] = 2;
+      expect(ConfigManager.getNetworkConfig().connectTimeoutSeconds).toBe(15);
+
+      mockStore["network.connectTimeoutSeconds"] = 99999;
+      expect(ConfigManager.getNetworkConfig().connectTimeoutSeconds).toBe(3600);
+
+      mockStore["network.connectTimeoutSeconds"] = 180;
+      expect(ConfigManager.getNetworkConfig().connectTimeoutSeconds).toBe(180);
     });
 
     it("clamps streamIdleTimeout within 15..3600", () => {

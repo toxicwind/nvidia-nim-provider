@@ -1,5 +1,16 @@
 # NVIDIA NIM Agent for VS Code
 
+> **Fleet fork — `nim-fleet` ("Fleet NIM Agent")**
+> Forked from [BaUka0/nvidia-nim-provider](https://github.com/BaUka0/nvidia-nim-provider) v1.15.0
+> (published as neuraldock/nvidia-nim-agent, MIT; upstream attribution and license preserved).
+> This fork absorbs the fleet's hard-won NIM lane contracts: cold-aware split timeouts
+> (300s connect/headers + idle), top_p sanitization, model-identity enforcement
+> (WRONG_MODEL_IDENTITY), billing-vs-rate-limit 429 classification, configurable
+> chain-advance signals (401 never advances), lane-split auth typed errors for SSO-only
+> credentials, strict nvapi- key validation (64 chars), embeddings input_type handling,
+> and fleet catalog awareness (mimetite/omp/tau env-ref resolution). See CHANGELOG.md
+> [1.16.0] for the full list.
+
 <div align="center">
 
 [![Install](https://img.shields.io/badge/Install-Marketplace-007ACC?style=flat&logo=visual-studio-code&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=neuraldock.nvidia-nim-agent)
@@ -207,3 +218,5 @@ If this extension saves you time and makes working with NVIDIA NIM in Copilot Ch
 ## License
 
 [MIT](LICENSE)
+
+Forked from BaUka0/nvidia-nim-provider v1.15.0 (MIT). Fleet fork maintained by hyperorchid; upstream copyright and attribution preserved in LICENSE and this document.

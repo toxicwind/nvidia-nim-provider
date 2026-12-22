@@ -98,10 +98,14 @@ describe("NVIDIA model card compliance", () => {
     expect(prepared.requestBody.top_p).toBe(0.95);
   });
 
-  it("clamps top_p above zero so NIM exclusiveMinimum validation never fails", async () => {
+  // Fleet contract 2 (top_p sanitization): NVIDIA 400s top_p outside the OPEN
+  // interval (0,1); values at or outside the bounds are STRIPPED, not clamped.
+  // (User settings still clamp 0 -> 0.01 in ConfigManager; this path exercises
+  // a raw caller value that bypasses the config clamp.)
+  it("strips top_p=0 so NIM exclusiveMinimum validation never fails", async () => {
     const prepared = await prepare("thinkingmachines/inkling-2-small", { topP: 0 });
 
-    expect(prepared.requestBody.top_p).toBe(0.01);
+    expect(prepared.requestBody).not.toHaveProperty("top_p");
   });
 
   // Mistral's chat template answers a trailing assistant message with a bare
@@ -135,14 +139,18 @@ describe("NVIDIA model card compliance", () => {
     expect(prepared.requestBody.temperature).toBe(1);
   });
 
-  // Inkling 2 models document temperature 0..2 (default 1) and top_p (0, 1] (default 1).
+  // Inkling 2 models document temperature 0..2 (default 1) and top_p (0, 1]
+  // (default 1). Fleet contract 2 overrides the vendor's inclusive upper
+  // bound: NVIDIA 400s top_p outside the OPEN interval (0,1) — the 1.0 default
+  // is exactly the OpenAI-style herd value the sanitizer strips. An omitted
+  // top_p lets the model use its own default.
   it.each(["thinkingmachines/inkling-2-small", "thinkingmachines/inkling-2-mini"])(
     "keeps %s sampling within its documented ranges",
     async (modelId) => {
       const prepared = await prepare(modelId, { temperature: 1.7 });
 
       expect(prepared.requestBody.temperature).toBe(1.7);
-      expect(prepared.requestBody.top_p).toBe(1);
+      expect(prepared.requestBody).not.toHaveProperty("top_p");
       expect(prepared.requestBody.reasoning_effort).toBe("high");
     },
   );

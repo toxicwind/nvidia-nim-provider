@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
 
+import {
+  FleetCatalogEntry,
+  loadFleetCatalogEntries,
+  resolveFleetCatalogKey,
+} from "../models/fleet-catalog";
 import { SECRET_STORAGE_KEY } from "../shared/constants";
 
 export interface ApiKeySecretStorage {
   get(key: string): PromiseLike<string | undefined>;
 }
 
-export type ApiKeyResolutionSource = "configured" | "runtime" | "legacy";
+export type ApiKeyResolutionSource = "configured" | "runtime" | "legacy" | "fleet-catalog";
 
 export interface ResolvedApiKey {
   value: string;
@@ -84,7 +89,30 @@ export class NvidiaApiKeyResolver {
   private readonly bindingsByGroup = new Map<string, Set<string>>();
   private readonly bindingsByModelId = new Map<string, Set<string>>();
 
-  constructor(private readonly secrets: ApiKeySecretStorage) {}
+  /** Fleet catalog scan, injectable for hermetic tests (contract 10). */
+  private readonly fleetCatalogScan: () => FleetCatalogEntry[];
+  private fleetCatalogEntries: FleetCatalogEntry[] | undefined;
+
+  constructor(
+    private readonly secrets: ApiKeySecretStorage,
+    fleetCatalogScan: () => FleetCatalogEntry[] = loadFleetCatalogEntries,
+  ) {
+    this.fleetCatalogScan = fleetCatalogScan;
+  }
+
+  /**
+   * Fleet contract 10: last-resort key resolution from the fleet catalogs
+   * (mimetite/omp/tau). Env refs only — a catalog never stores a literal
+   * secret, so this reads the referenced environment variable and nothing
+   * else.
+   */
+  async resolveFleetCatalog(): Promise<ResolvedApiKey | undefined> {
+    if (this.fleetCatalogEntries === undefined) {
+      this.fleetCatalogEntries = this.fleetCatalogScan();
+    }
+    const key = resolveFleetCatalogKey(this.fleetCatalogEntries, process.env);
+    return key ? { value: key, source: "fleet-catalog" } : undefined;
+  }
 
   normalize(value: unknown): string | undefined {
     return normalizeApiKey(value);

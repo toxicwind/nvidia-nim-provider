@@ -31,6 +31,24 @@ function sanitizeKnownModelId(raw: unknown, fallbackId: string): string {
   return fallbackId;
 }
 
+/**
+ * Fleet contract 6 (chain discipline): the signals that advance the ordered
+ * fallback chain to the next candidate. Tokens: "5xx", "conn", or numeric
+ * status codes ("429", "402", "404"). Router-config owns selection; the
+ * default is the free-tier maximal chain. HTTP 401 NEVER advances (auth
+ * failure is misconfiguration and stays visible); billing 429s never advance
+ * (contract 4 hard state).
+ */
+export type ChainAdvanceSignal = "5xx" | "conn" | "429" | "402" | "404";
+
+export const DEFAULT_CHAIN_ADVANCE_SIGNALS: readonly ChainAdvanceSignal[] = [
+  "5xx",
+  "conn",
+  "429",
+  "402",
+  "404",
+];
+
 export interface FallbackConfig {
   readonly enabled: boolean;
   readonly model: string;
@@ -43,10 +61,20 @@ export interface FallbackConfig {
   readonly maxChainRestarts: number;
   readonly showNoticeInChat: boolean;
   readonly notifyUser: boolean;
+  /** Configurable chain-advancing signals (fleet contract 6). */
+  readonly advanceOn: ChainAdvanceSignal[];
 }
 
 export interface NetworkConfig {
   readonly streamIdleTimeout: number; // in seconds
+  /**
+   * Fleet contract 1 (alias-shim v3.1 timeout split): deadline for connect +
+   * response headers, in seconds. Generous by default because integrate.api
+   * .nvidia.com serverless cold load + queue routinely takes ~120s after
+   * idle — NORMAL, not failure. Once headers arrive, streamIdleTimeout
+   * governs reads between chunks instead.
+   */
+  readonly connectTimeoutSeconds: number;
   readonly maxHttpRetries: number;
   readonly maxEmptyStreamRetries: number;
   readonly maxTotalFetchAttempts: number;
@@ -111,10 +139,17 @@ export const DEFAULT_FALLBACK_CONFIG: FallbackConfig = {
   maxChainRestarts: 2,
   showNoticeInChat: true,
   notifyUser: true,
+  advanceOn: [...DEFAULT_CHAIN_ADVANCE_SIGNALS],
 };
 
 export const DEFAULT_NETWORK_CONFIG: NetworkConfig = {
-  streamIdleTimeout: 120,
+  // Fleet contract 1: cold-aware. integrate.api.nvidia.com serverless cold
+  // load + queue routinely ~120s after idle; the base 120s default killed
+  // slow-but-alive streams. The sidecar runs 300s (UPSTREAM_TIMEOUT).
+  streamIdleTimeout: 300,
+  // Connect + response-headers deadline (alias-shim v3.1 split): generous
+  // for cold starts; the idle watchdog only applies between chunks after.
+  connectTimeoutSeconds: 300,
   maxHttpRetries: 3,
   maxEmptyStreamRetries: 2,
   maxTotalFetchAttempts: 6,
@@ -212,6 +247,30 @@ export class ConfigManager {
           })
       : [];
 
+    // Fleet contract 6: configurable chain-advancing signals. 401 is not a
+    // legal token — auth failures never advance (alias-shim rule).
+    const validAdvanceTokens = new Set<string>(DEFAULT_CHAIN_ADVANCE_SIGNALS);
+    const rawAdvanceOn = config.get<unknown>(
+      "fallback.advanceOn",
+      DEFAULT_FALLBACK_CONFIG.advanceOn,
+    );
+    const advanceOn = Array.isArray(rawAdvanceOn)
+      ? ([
+          ...new Set(
+            rawAdvanceOn
+              .filter((token): token is string => typeof token === "string")
+              .map((token) => token.trim().toLowerCase())
+              .filter((token) => {
+                if (validAdvanceTokens.has(token)) {
+                  return true;
+                }
+                warnUnknownConfig(`Unknown chain advance signal "${token}" in fallback.advanceOn; skipping.`);
+                return false;
+              }),
+          ),
+        ] as ChainAdvanceSignal[])
+      : [...DEFAULT_CHAIN_ADVANCE_SIGNALS];
+
     return {
       enabled,
       model: sanitizeKnownModelId(model, DEFAULT_FALLBACK_CONFIG.model),
@@ -223,6 +282,7 @@ export class ConfigManager {
       maxChainRestarts,
       showNoticeInChat,
       notifyUser,
+      advanceOn,
     };
   }
 
@@ -264,8 +324,18 @@ export class ConfigManager {
         ? Math.max(2, Math.min(30, Math.round(rawTotalAttempts)))
         : DEFAULT_NETWORK_CONFIG.maxTotalFetchAttempts;
 
+    const rawConnectTimeout = config.get<number>(
+      "network.connectTimeoutSeconds",
+      DEFAULT_NETWORK_CONFIG.connectTimeoutSeconds,
+    );
+    const connectTimeoutSeconds =
+      typeof rawConnectTimeout === "number" && Number.isFinite(rawConnectTimeout)
+        ? Math.max(15, Math.min(3600, Math.round(rawConnectTimeout)))
+        : DEFAULT_NETWORK_CONFIG.connectTimeoutSeconds;
+
     return {
       streamIdleTimeout,
+      connectTimeoutSeconds,
       maxHttpRetries,
       maxEmptyStreamRetries,
       maxTotalFetchAttempts,

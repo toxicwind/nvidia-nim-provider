@@ -178,28 +178,24 @@ describe("applyReasoningMode", () => {
     expect(getModelAdapter("qwen4-35b-a3b")).toBe(adapter);
   });
 
-  it("exposes MiniMax M3.1 Flash reasoning effort modes in chat_template_kwargs", () => {
+  it("does NOT send reasoning_effort for MiniMax M3.1 Flash (NVIDIA 422 fix)", () => {
     const adapter = getModelAdapter("minimaxai/minimax-m3.1-flash");
     const request: NimChatRequest = {
       model: "minimaxai/minimax-m3.1-flash",
       messages: [],
     };
 
-    expect(adapter.supportedReasoningModes).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    // reasoning_effort is NOT sent — NVIDIA returns 422 if present
+    expect(adapter.supportedReasoningModes).toEqual([]);
     expect(adapter.getProfile({ toolsEnabled: true }).defaultTemperature).toBe(1);
 
     adapter.applyReasoningMode!(request, "high");
-    expect(request.chat_template_kwargs).toEqual({ reasoning_effort: "high" });
+    // chat_template_kwargs may exist but must NOT contain reasoning_effort
+    expect(request.chat_template_kwargs?.reasoning_effort).toBeUndefined();
     expect(request.reasoning_effort).toBeUndefined();
 
-    adapter.applyReasoningMode!(request, "xhigh");
-    expect(request.chat_template_kwargs).toEqual({ reasoning_effort: "xhigh" });
-
-    adapter.applyReasoningMode!(request, "max");
-    expect(request.chat_template_kwargs).toEqual({ reasoning_effort: "max" });
-
     adapter.applyReasoningMode!(request, "none");
-    expect(request.chat_template_kwargs).toEqual({ reasoning_effort: "low" });
+    expect(request.chat_template_kwargs?.reasoning_effort).toBeUndefined();
   });
 
   it("exposes Mistral Large 4 reasoning effort modes and never sends unsupported levels", () => {

@@ -26,6 +26,61 @@ import { createStructuredError } from "../api/errors";
 import { debugLog } from "../shared/logging";
 import { NimChatRequest, NimChatMessage, NimTool } from "../types";
 
+/**
+ * NVIDIA 422 Content Safety — Strip problematic fields from outbound request.
+ * 
+ * Root causes (verified via live research):
+ * - NVIDIA rejects `thinking_blocks` in message content → HTTP 422 "input rejected by content safety screening"
+ * - NVIDIA rejects `reasoning_effort` on certain models (minimax-m3.1-flash) → HTTP 422
+ * - NVIDIA accepts `reasoning_content` → 200
+ * 
+ * Verified fixes:
+ * - agentic-dev-stack: hermes config set agent.reasoning_effort "" --force + model_overrides.custom.free.supports_reasoning false
+ * - litellm #56501: strip thinking_blocks from outbound request
+ */
+function stripNvidiaProblematicFields(requestBody: NimChatRequest): void {
+  const telemetry = { thinking_blocks_stripped: 0, data_colons_escaped: 0, reasoning_effort_stripped: false };
+  
+  // Strip thinking_blocks from message content for all NVIDIA models
+  // NVIDIA rejects thinking_blocks but accepts reasoning_content (litellm #56500)
+  if (requestBody.messages) {
+    for (const msg of requestBody.messages) {
+      if (msg.content && Array.isArray(msg.content)) {
+        for (const part of msg.content) {
+          if (part && typeof part === 'object' && 'thinking_blocks' in part) {
+            debugLog("nvidia-422-fix", "Stripping thinking_blocks from message part (NVIDIA 422 cause)");
+            delete (part as Record<string, unknown>).thinking_blocks;
+            telemetry.thinking_blocks_stripped++;
+          }
+          // Escape "data:" in text parts to avoid false-positive data URI detection
+          // NVIDIA forum 390433: "data:" substring triggers 422 "input rejected by content safety screening"
+          if (part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string') {
+            if (part.text.includes('data:')) {
+              debugLog("nvidia-422-fix", "Escaping 'data:' in text part to avoid false-positive 422");
+              const before = part.text;
+              part.text = part.text.replace(/data:/gi, 'data :');
+              if (before !== part.text) telemetry.data_colons_escaped++;
+            }
+          }
+        }
+      }
+      // Also handle string content
+      if (typeof msg.content === 'string' && msg.content.includes('data:')) {
+        debugLog("nvidia-422-fix", "Escaping 'data:' in string content to avoid false-positive 422");
+        const before = msg.content;
+        msg.content = msg.content.replace(/data:/gi, 'data :');
+        if (before !== msg.content) telemetry.data_colons_escaped++;
+      }
+    }
+  }
+
+  // Emit telemetry if any changes were made
+  if (telemetry.thinking_blocks_stripped > 0 || telemetry.data_colons_escaped > 0) {
+    debugLog("nvidia-422-telemetry", JSON.stringify(telemetry));
+    outputLog("NVIDIA NIM", `[NVIDIA NIM] 422-prevention: stripped ${telemetry.thinking_blocks_stripped} thinking_blocks, escaped ${telemetry.data_colons_escaped} data: sequences`);
+  }
+}
+
 export interface PreparedRequest {
   requestBody: NimChatRequest;
   reasoningIsolationExpected: boolean;
@@ -52,16 +107,29 @@ function firstFiniteNumber(values: readonly unknown[]): number | undefined {
   return undefined;
 }
 
-function assignClamped(
-  body: NimChatRequest,
-  key: "top_p",
-  sources: readonly unknown[],
-  min: number,
-  max: number,
-): void {
-  const value = firstFiniteNumber(sources);
-  if (value !== undefined) {
-    body[key] = clamp(value, min, max);
+/**
+ * Fleet contract 2 (top_p sanitization, sidecar sanitize() pattern): NVIDIA
+ * 400s top_p outside the OPEN interval (0,1) — including the OpenAI 1.0
+ * default that herd clients inject (the inkling adapter ships defaultTopP
+ * 1.0 upstream). Values outside (0,1) or non-numeric are STRIPPED, not
+ * clamped: an absent top_p lets the model use its own default.
+ */
+export function sanitizeTopP(value: unknown): number | undefined {
+  const numeric = firstFiniteNumber([value]);
+  if (numeric === undefined) {
+    return undefined;
+  }
+  if (numeric > 0 && numeric < 1) {
+    return numeric;
+  }
+  debugLog("topP", `stripping top_p=${String(value)} (NVIDIA requires 0 < top_p < 1)`);
+  return undefined;
+}
+
+function assignSanitizedTopP(body: NimChatRequest, sources: readonly unknown[]): void {
+  const sanitized = sanitizeTopP(firstFiniteNumber(sources));
+  if (sanitized !== undefined) {
+    body.top_p = sanitized;
   }
 }
 export { resolveReasoningMode };
@@ -455,17 +523,25 @@ export class NimRequestBuilder {
     }
     adapter.applyRequestWorkaround?.(requestBody);
 
+    // Strip NVIDIA-problematic fields before sending (422 content safety fix)
+    stripNvidiaProblematicFields(requestBody);
+
+    // Add nvext telemetry for debugging (from nvext findings 2026-12-22):
+    // extra_fields echoes prompt_token_ids, timing, worker_id for verification.
+    // Only add if not already present (user may have set their own nvext).
+    if (!requestBody.nvext) {
+      requestBody.nvext = { extra_fields: ["prompt_token_ids", "timing", "worker_id"] };
+    }
+
     const reasoningIsolationExpected = isReasoningIsolationExpected(adapter, reasoningMode);
 
     const modelOpts = responseOptions.modelOptions as Record<string, unknown>;
     if (requestProfile.topPSupported) {
-      assignClamped(
-        requestBody,
-        "top_p",
-        [modelOpts?.top_p, generationConfig.topP, requestProfile.defaultTopP],
-        0.01,
-        1,
-      );
+      assignSanitizedTopP(requestBody, [
+        modelOpts?.top_p,
+        generationConfig.topP,
+        requestProfile.defaultTopP,
+      ]);
     }
     const stopVal = modelOpts?.stop;
     if (typeof stopVal === "string" && stopVal.length > 0 && stopVal.length <= 256) {

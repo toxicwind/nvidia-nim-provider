@@ -2,15 +2,26 @@
 
 What changed for Copilot Chat users. Contributor notes live in `CHANGELOG.dev.md`.
 
-## [1.16.0] - 2026-12-17
+## [1.16.0] - 2026-12-16
+
+### Changed
+
+- Fleet fork: this is `nim-fleet` ("Fleet NIM Agent"), forked from [BaUka0/nvidia-nim-provider](https://github.com/BaUka0/nvidia-nim-provider) v1.15.0 (published as neuraldock/nvidia-nim-agent, MIT). Upstream attribution and license preserved; all fleet lane contracts below are hyperorchid additions.
 
 ### Added
 
-- Qwen 4 35B A3B is in the model picker: compact 35B/3B-active multimodal model with 1M context, up to 131,072 output tokens, tool calling, and image input. Reasoning can be `None` (off), `Low`, `High`, or `XHigh`. NVIDIA accepts up to 4 images per conversation for it, so older images past that are replaced with a short note instead of failing the request. It can also be picked as a backup, vision backup, or summarization model.
+- Cold-aware timing (fleet contract 1): stream idle timeout default raised 120s → 300s and a new `nvidia-nim.network.connectTimeoutSeconds` (default 300) splits connect/headers from read timeouts — integrate.api.nvidia.com serverless cold load + queue routinely takes ~120s after idle, and a slow-but-alive stream is never killed mid-generation.
+- Configurable failover advance signals (fleet contract 6): `nvidia-nim.fallback.advanceOn` (default `5xx,conn,429,402,404`). Each candidate is still tried exactly once; HTTP 401 never advances; billing/quota 429s never advance.
+- Fleet catalog awareness (fleet contract 10): when no configured or stored key resolves, the provider group can resolve an env-ref key from the fleet catalogs (~/.mimetite/models.yml, ~/.omp/agent/models.yml, $TAU_HOME or ~/.tau models.yaml). Secrets never live in config — env refs only.
 
-### Removed
+### Fixed
 
-- Mistral Large 4 is removed from the model list. NVIDIA retired it on December 15, 2026, and it is no longer available. If it was set as your backup, vision backup, or summarization model, the default model is used instead; pick another one in the Settings UI or `settings.json` if you prefer.
+- top_p sanitization (fleet contract 2): values outside the open interval (0,1) — including the OpenAI 1.0 default injected by some clients — are stripped instead of clamped, preventing NVIDIA HTTP 400s.
+- Identity enforcement (fleet contract 3): a response whose `model` differs from the requested model now fails loudly as `WRONG_MODEL_IDENTITY` instead of silently disguising another model.
+- Error classification (fleet contract 4): 429s carrying billing/quota words are a hard permanent state (`BILLING_SUSPENDED`, no retry, no failover); 402 is `PAYMENT_REQUIRED`; plain rate-limit 429s and 5xx keep bounded retry.
+- Lane-split auth (fleet contract 7): an SSO JWT credential now raises a typed error at request time ("SSO tokens are listing-only; inference requires an nvapi- key") instead of an opaque 401; 401 "Invalid issuer" / "Missing dot delimiter(s)" details are explained explicitly.
+- Key validation (fleet contract 8): nvapi- keys are validated at config time — `nvapi-` + exactly 64 base64url-safe chars — with detailed reasons.
+- Embeddings input_type contract (fleet contract 9): asymmetric `nvidia/nemotron-3.5-embed-*` models require `input_type` (query|passage); symmetric models omit it.
 
 ## [1.15.0] - 2026-12-11
 

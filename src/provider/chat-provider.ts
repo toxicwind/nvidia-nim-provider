@@ -338,7 +338,12 @@ export class NimChatModelProvider implements LanguageModelChatProvider {
       return [];
     }
 
-    const resolvedApiKey = await this.apiKeyResolver.resolveConfiguredOrLegacy(configuredApiKey);
+    // Fleet contract 10: after configured/legacy sources, the fleet catalogs
+    // (mimetite/omp/tau) may resolve an env-ref key. Env refs only — no
+    // secret ever lives in a catalog file.
+    const resolvedApiKey =
+      (await this.apiKeyResolver.resolveConfiguredOrLegacy(configuredApiKey)) ??
+      (await this.apiKeyResolver.resolveFleetCatalog());
     if (token.isCancellationRequested) {
       return [];
     }

@@ -995,7 +995,9 @@ describe("streamChatCompletion", () => {
       id: "1",
       object: "chat.completion.chunk",
       created: 1,
-      model: "kimi-k2.6",
+      // Fleet contract 3: chunks must echo the requested model or the stream
+      // fails as WRONG_MODEL_IDENTITY; this test exercises options passthrough.
+      model: "test-model",
       choices: [{ index: 0, delta: { content: "hello" }, finish_reason: null }],
     };
     const encoder = new TextEncoder();
@@ -1089,7 +1091,9 @@ describe("streamChatCompletion", () => {
         "NVIDIA NIM streaming timeout: no data received",
       );
 
-      await jest.advanceTimersByTimeAsync(120000);
+      // Fleet contract 1: the idle watchdog default is now 300s (cold-aware —
+      // NIM serverless cold load + queue routinely ~120s after idle).
+      await jest.advanceTimersByTimeAsync(300000);
 
       await rejection;
       expect(cancel).toHaveBeenCalledTimes(1);
@@ -1305,12 +1309,15 @@ describe("streamChatCompletion", () => {
   });
 
   it("stops retrying HTTP errors immediately when onRetryAttempt returns false", async () => {
+    // Transient rate-limit detail (no billing/quota words): a billing 429 is
+    // classified hard and never reaches onRetryAttempt (fleet contract 4,
+    // covered in tests/fleet-contracts/c4-error-classes.test.ts).
     const fetchMock = jest.fn().mockResolvedValue(
       makeFetchResponse({
         ok: false,
         status: 429,
         statusText: "Too Many Requests",
-        text: async () => '{"message":"quota exceeded"}',
+        text: async () => '{"message":"rate limit reached, slow down"}',
       }),
     );
     global.fetch = fetchMock;

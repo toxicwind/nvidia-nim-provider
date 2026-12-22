@@ -21,10 +21,12 @@ import {
 } from "../types";
 import {
   classifyApiError,
+  isBillingQuotaDetail,
   isModelCapacityDetail,
   isRetryableApiStatus,
   NvidiaApiError,
 } from "./errors";
+import { assertNvidiaInferenceKey } from "../shared/api-key-format";
 
 /**
  * Read Retry-After header value (seconds or HTTP-date) if present.
@@ -99,6 +101,17 @@ function sseErrorStatus(error: unknown): number | undefined {
 function parseSseDataLine(data: string, model: string): NimStreamResponse | undefined {
   try {
     const parsed = JSON.parse(data) as NimStreamResponse & { error?: unknown };
+    // Fleet contract 3 (identity enforcement, sidecar pattern): the upstream
+    // response model MUST equal the requested model or the request fails LOUD.
+    // Never silently disguise another model as the requested one.
+    if (typeof parsed.model === "string" && parsed.model.length > 0 && parsed.model !== model) {
+      throw new NvidiaApiError(
+        "wrong_model_identity",
+        `[WRONG_MODEL_IDENTITY] Upstream returned model '${parsed.model}', expected '${model}'. ` +
+          "Refusing to disguise another model as the requested one.",
+        { operation: "stream", model, status: 502 },
+      );
+    }
     const hasChoices = Array.isArray(parsed.choices) && parsed.choices.length > 0;
     if (parsed && typeof parsed === "object" && parsed.error && !hasChoices) {
       const detail =
@@ -346,9 +359,13 @@ export async function fetchWithRetry(
         return response;
       }
       // A saturated model answers 503 ResourceExhausted; retrying the same
-      // pool only delays failover, so surface it at once.
-      const peekedDetail = response.status === 503 ? await readResponseDetail(response) : undefined;
-      if (isModelCapacityDetail(peekedDetail)) {
+      // pool only delays failover, so surface it at once. A billing/quota
+      // 429 is a HARD permanent state (fleet contract 4): never retried.
+      const peekedDetail =
+        response.status === 503 || response.status === 429
+          ? await readResponseDetail(response)
+          : undefined;
+      if (isModelCapacityDetail(peekedDetail) || isBillingQuotaDetail(peekedDetail)) {
         throw await classifyResponseError(response, classificationContext, peekedDetail);
       }
       if (i < maxRetries - 1) {
@@ -407,8 +424,13 @@ export async function fetchWithRetry(
  * completions, summarization). Streaming responses are governed by the
  * first-token/idle timeouts in {@link streamChatCompletion} instead, so they
  * deliberately bypass this cap.
+ *
+ * Fleet contract 1 (cold-aware timing): integrate.api.nvidia.com serverless
+ * cold load + queue routinely takes ~120s on the first request after idle —
+ * NORMAL, not failure. The sidecar runs UPSTREAM_TIMEOUT=300s; this deadline
+ * matches it so a cold-starting model is never killed mid-flight.
  */
-const NON_STREAM_REQUEST_TIMEOUT_MS = 120000;
+const NON_STREAM_REQUEST_TIMEOUT_MS = 300000;
 const INITIAL_CONNECTION_TIMEOUT_MS = 120000;
 
 interface RequestTimeoutHandle {
@@ -514,6 +536,9 @@ export async function chatCompletion(
   retries?: number,
   operation = "completion",
 ): Promise<string> {
+  // Fleet contract 7: inference is nvapi-key only; SSO credentials fail here
+  // with a typed error instead of an opaque upstream 401.
+  assertNvidiaInferenceKey(apiKey);
   const requestTimeout = withRequestTimeout(signal, NON_STREAM_REQUEST_TIMEOUT_MS);
   try {
     const response = await fetchWithRetry(
@@ -535,8 +560,18 @@ export async function chatCompletion(
     }
 
     const data = (await response.json()) as {
+      model?: string;
       choices?: Array<{ message?: { content?: string } }>;
     };
+    // Fleet contract 3: identity enforcement on non-stream responses too.
+    if (typeof data.model === "string" && data.model.length > 0 && data.model !== requestBody.model) {
+      throw new NvidiaApiError(
+        "wrong_model_identity",
+        `[WRONG_MODEL_IDENTITY] Upstream returned model '${data.model}', expected '${requestBody.model}'. ` +
+          "Refusing to disguise another model as the requested one.",
+        { operation, model: requestBody.model, status: 502 },
+      );
+    }
     return data.choices?.[0]?.message?.content ?? "";
   } catch (error) {
     if (signal?.aborted && !isTimeoutAbortReason(signal.reason)) {
@@ -553,6 +588,14 @@ export interface StreamChatCompletionOptions {
   maxFetchAttempts?: number;
   idleTimeoutMs?: number;
   firstTokenTimeoutMs?: number;
+  /**
+   * Fleet contract 1 (alias-shim v3.1 timeout split): deadline covering
+   * connect + response headers only. Once headers arrive, the idle watchdog
+   * (idleTimeoutMs) governs reads between chunks, so a slow-but-alive
+   * upstream is never killed mid-generation. Defaults to the fleet cold-aware
+   * connect default when unset.
+   */
+  connectTimeoutMs?: number;
   onRetryAttempt?: () => boolean;
 }
 
@@ -563,6 +606,9 @@ export async function* streamChatCompletion(
   userAgent?: string,
   options?: StreamChatCompletionOptions,
 ): AsyncGenerator<NimStreamResponse, void, unknown> {
+  // Fleet contract 7: inference is nvapi-key only; SSO credentials fail here
+  // with a typed error instead of an opaque upstream 401.
+  assertNvidiaInferenceKey(apiKey);
   const fetchAttempts = options?.maxFetchAttempts ?? DEFAULT_NETWORK_CONFIG.maxHttpRetries;
   if (fetchAttempts <= 0) {
     throw classifyApiError(new Error("NVIDIA NIM fetch attempt budget exhausted"), {
@@ -579,10 +625,18 @@ export async function* streamChatCompletion(
   );
 
   const firstTokenTimeoutMs = options?.firstTokenTimeoutMs;
+  // Timeout split (fleet contract 1): the attempt deadline covers connect +
+  // headers. An explicit first-token timeout still wins (TTFT knob); otherwise
+  // the configured connect deadline applies, defaulting cold-aware (300s) so
+  // a ~120s serverless cold load is never mistaken for a failure.
+  const connectTimeoutMs =
+    typeof options?.connectTimeoutMs === "number" && options.connectTimeoutMs > 0
+      ? options.connectTimeoutMs
+      : DEFAULT_NETWORK_CONFIG.connectTimeoutSeconds * 1000;
   const initialConnectionTimeoutMs =
     typeof firstTokenTimeoutMs === "number" && firstTokenTimeoutMs > 0
       ? firstTokenTimeoutMs
-      : Math.max(INITIAL_CONNECTION_TIMEOUT_MS, idleTimeoutMs);
+      : Math.max(connectTimeoutMs, INITIAL_CONNECTION_TIMEOUT_MS);
 
   let response: Response;
   try {
